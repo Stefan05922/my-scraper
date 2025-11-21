@@ -1,0 +1,4 @@
+playwright
+python-telegram-bot==13.7
+python-dotenv
+requests
