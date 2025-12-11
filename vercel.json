@@ -1,8 +1,10 @@
 {
   "builds": [
-    { "src": "scraper.py", "use": "@vercel/python" }
+    { "src": "scraper.py", "use": "@vercel/python" },
+    { "src": "public/index.html", "use": "@vercel/static" }
   ],
   "routes": [
-    { "src": "/scraper", "dest": "scraper.py" }
+    { "src": "/scraper", "dest": "scraper.py" },
+    { "src": "/(.*)", "dest": "public/index.html" }
   ]
 }
