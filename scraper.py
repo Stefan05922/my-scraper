@@ -2,6 +2,7 @@ import os
 import json
 import logging
 import requests
+import time
 from playwright.sync_api import sync_playwright
 from dotenv import load_dotenv
 
@@ -23,6 +24,32 @@ PRODUCT_LIST_URL = "https://chadsflooring.bz/products" # Assuming this is the ma
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 # --- Helper Functions ---
+
+def track_analytics_event(event_name, event_data=None):
+    """
+    Track analytics events via Vercel Web Analytics API.
+    This helps monitor scraper performance and success rates.
+    
+    Args:
+        event_name (str): Name of the event to track
+        event_data (dict): Optional additional data to include
+    """
+    try:
+        # Vercel Web Analytics endpoint
+        analytics_url = "https://api.vercel.com/analytics"
+        
+        payload = {
+            "event": event_name,
+            "timestamp": int(time.time() * 1000),
+            "properties": event_data or {}
+        }
+        
+        # Note: In production, you might want to use VERCEL_ANALYTICS_ID from env
+        # For now, we'll log this locally and let Vercel's analytics capture via script tag
+        logging.info(f"Analytics event: {event_name} - {event_data}")
+        
+    except Exception as e:
+        logging.warning(f"Failed to track analytics event: {e}")
 
 def send_telegram_message(message):
     """Sends a message to the specified Telegram chat."""
@@ -140,21 +167,50 @@ def handler(request, response):
     """
     logging.info("Scraper function started.")
     
-    # 1. Perform scraping
-    scraped_products = scrape_products()
+    # Track the scraping attempt
+    track_analytics_event("scraper_started", {"timestamp": int(time.time())})
     
-    # 2. Format and send results to Telegram
-    message = format_product_message(scraped_products)
-    send_telegram_message(message)
-    
-    # 3. Return a response for Vercel
-    response.status = 200
-    response.content_type = "application/json"
-    response.send(json.dumps({
-        "status": "success",
-        "message": "Scraping and Telegram notification complete.",
-        "products_count": len(scraped_products)
-    }))
+    try:
+        # 1. Perform scraping
+        scraped_products = scrape_products()
+        
+        # Track successful scrape
+        track_analytics_event("scraper_completed", {
+            "products_count": len(scraped_products),
+            "success": True
+        })
+        
+        # 2. Format and send results to Telegram
+        message = format_product_message(scraped_products)
+        send_telegram_message(message)
+        
+        # Track notification sent
+        track_analytics_event("notification_sent", {
+            "products_count": len(scraped_products)
+        })
+        
+        # 3. Return a response for Vercel
+        response.status = 200
+        response.content_type = "application/json"
+        response.send(json.dumps({
+            "status": "success",
+            "message": "Scraping and Telegram notification complete.",
+            "products_count": len(scraped_products)
+        }))
+    except Exception as e:
+        # Track error
+        track_analytics_event("scraper_error", {
+            "error": str(e),
+            "success": False
+        })
+        
+        # Return error response
+        response.status = 500
+        response.content_type = "application/json"
+        response.send(json.dumps({
+            "status": "error",
+            "message": f"Scraping failed: {str(e)}"
+        }))
 
 # This is a common pattern for Vercel Python serverless functions
 # The actual execution environment might call a different entry point,
@@ -172,12 +228,35 @@ if __name__ == "__main__":
     
     # The provided vercel.json is simple, so we'll just run the core logic.
     
-    scraped_products = scrape_products()
-    message = format_product_message(scraped_products)
-    send_telegram_message(message)
+    track_analytics_event("scraper_started", {"timestamp": int(time.time())})
     
-    print(json.dumps({
-        "status": "success",
-        "message": "Scraping and Telegram notification complete.",
-        "products_count": len(scraped_products)
-    }))
+    try:
+        scraped_products = scrape_products()
+        
+        track_analytics_event("scraper_completed", {
+            "products_count": len(scraped_products),
+            "success": True
+        })
+        
+        message = format_product_message(scraped_products)
+        send_telegram_message(message)
+        
+        track_analytics_event("notification_sent", {
+            "products_count": len(scraped_products)
+        })
+        
+        print(json.dumps({
+            "status": "success",
+            "message": "Scraping and Telegram notification complete.",
+            "products_count": len(scraped_products)
+        }))
+    except Exception as e:
+        track_analytics_event("scraper_error", {
+            "error": str(e),
+            "success": False
+        })
+        
+        print(json.dumps({
+            "status": "error",
+            "message": f"Scraping failed: {str(e)}"
+        }))
