@@ -4,5 +4,9 @@
   ],
   "routes": [
     { "src": "/scraper", "dest": "scraper.py" }
-  ]
+  ],
+  "crons": [{
+    "path": "/scraper",
+    "schedule": "0 */6 * * *"
+  }]
 }
